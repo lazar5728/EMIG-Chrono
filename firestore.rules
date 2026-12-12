@@ -1,0 +1,90 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function profile() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isAdmin() {
+      return signedIn() && profile().role == 'admin';
+    }
+
+    function sameClass(classId) {
+      return signedIn() && profile().classId == classId;
+    }
+
+    function isDelegateFor(classId) {
+      return sameClass(classId) && profile().role == 'delegate';
+    }
+
+    match /users/{userId} {
+      allow create: if isAdmin();
+      allow read: if signedIn() && (request.auth.uid == userId || isAdmin());
+      allow update: if isAdmin()
+        || (signedIn()
+          && request.auth.uid == userId
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['name', 'email', 'updatedAt', 'fcmTokens', 'fcmTokensUpdatedAt'])
+          && (!request.resource.data.diff(resource.data).affectedKeys()
+            .hasAny(['fcmTokens'])
+            || (request.resource.data.fcmTokens is list
+              && request.resource.data.fcmTokens.size() <= 10))
+          && (!request.resource.data.diff(resource.data).affectedKeys()
+            .hasAny(['fcmTokensUpdatedAt'])
+            || (request.resource.data.fcmTokensUpdatedAt == request.time
+              && request.resource.data.classId == resource.data.classId
+              && request.resource.data.role == resource.data.role)));
+      allow delete: if isAdmin();
+    }
+
+    match /classes/{classId} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    match /matieres/{subjectId} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    match /salles/{roomId} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    match /enseignants/{teacherId} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    match /seances/{sessionId} {
+      allow read: if signedIn()
+        && (isAdmin()
+          || resource.data.teacherId == request.auth.uid
+          || sameClass(resource.data.classId));
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /pointages/{sessionId} {
+      allow read: if signedIn()
+        && (isAdmin() || sameClass(resource.data.classId));
+      allow create, update: if signedIn()
+        && isDelegateFor(request.resource.data.classId)
+        && request.resource.data.delegateId == request.auth.uid
+        && exists(/databases/$(database)/documents/seances/$(sessionId))
+        && get(/databases/$(database)/documents/seances/$(sessionId)).data.classId
+          == request.resource.data.classId;
+      allow delete: if isAdmin();
+    }
+
+    match /notifications/{notificationId} {
+      allow read: if signedIn()
+        && (isAdmin() || sameClass(resource.data.classId));
+      allow write: if isAdmin();
+    }
+  }
+}
