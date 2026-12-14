@@ -1,40 +1,28 @@
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 
-import 'firebase_options.dart';
 import 'models/app_user.dart';
 import 'screens/app_shell.dart';
 import 'screens/sign_in_screen.dart';
-import 'services/auth_service.dart';
+import 'services/local_auth_service.dart';
 import 'theme.dart';
 
-Future<void> main() async {
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  var firebaseReady = false;
-  try {
-    final options = firebaseOptionsFromEnvironment();
-    if (options != null) {
-      await Firebase.initializeApp(options: options);
-      firebaseReady = true;
-    }
-  } on FirebaseException catch (error) {
-    debugPrint('Firebase indisponible : ${error.code}');
-  } on StateError catch (error) {
-    debugPrint('Firebase indisponible : $error');
-  }
-  runApp(EmigChronoApp(firebaseReady: firebaseReady));
+  runApp(const EmigChronoApp());
 }
 
 class EmigChronoApp extends StatefulWidget {
-  const EmigChronoApp({super.key, required this.firebaseReady});
+  const EmigChronoApp({super.key, this.authService});
 
-  final bool firebaseReady;
+  final LocalAuthService? authService;
 
   @override
   State<EmigChronoApp> createState() => _EmigChronoAppState();
 }
 
 class _EmigChronoAppState extends State<EmigChronoApp> {
+  late final LocalAuthService _authService =
+      widget.authService ?? LocalAuthService();
   AppUser? _user;
 
   @override
@@ -45,16 +33,13 @@ class _EmigChronoAppState extends State<EmigChronoApp> {
       theme: EmigTheme.light,
       home: _user == null
           ? SignInScreen(
-              firebaseReady: widget.firebaseReady,
+              authService: _authService,
               onSignedIn: (user) => setState(() => _user = user),
             )
           : AppShell(
               user: _user!,
-              firebaseReady: widget.firebaseReady,
+              firebaseReady: false,
               onSignOut: () async {
-                if (widget.firebaseReady) {
-                  await AuthService().signOut();
-                }
                 if (mounted) setState(() => _user = null);
               },
             ),
