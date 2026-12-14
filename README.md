@@ -51,16 +51,18 @@ démonstration.
 
 Les nouveaux comptes étudiants s’inscrivent avec le code de classe fourni par
 la scolarité. Une Cloud Function valide ce code et crée leur profil avec le
-rôle et la classe autorisés. Configurer le secret serveur sous la forme d’un
-objet JSON `{"m2-oigl":"CODE_A_COMMUNIQUER"}` avec
-`firebase functions:secrets:set EMIG_CLASS_ENROLLMENT_CODES`. Les rôles de
+rôle et la classe autorisés. Créer les documents `classes/m1-oigl`,
+`classes/l3-oigl` et `classes/l2-oigl`, puis configurer le
+secret serveur sous la forme d’un objet JSON associant un code à chaque classe,
+par exemple
+`{"m1-oigl":"CODE_M1","l3-oigl":"CODE_L3","l2-oigl":"CODE_L2"}`,
+avec `firebase functions:secrets:set EMIG_CLASS_ENROLLMENT_CODES`. Les rôles de
 délégué, enseignant et administration doivent être attribués par un
 administrateur de confiance via Firebase Admin SDK; ne donnez jamais les
-permissions Admin SDK à l’application cliente.
-Créer d’abord la promotion `M2 OIGL` (son identifiant sera `m2-oigl`) dans
-`classes` et fournir son code secret aux étudiants. Pour qu’un enseignant voie
-ses séances, l’identifiant du document dans `enseignants` doit être son UID
-Firebase Authentication, attribué par la scolarité.
+permissions Admin SDK à l’application cliente. Fournir à chaque étudiant le
+code correspondant à sa classe. Pour qu’un enseignant voie ses séances,
+l’identifiant du document dans `enseignants` doit être son UID Firebase
+Authentication, attribué par la scolarité.
 
 Le cache hors ligne Firestore est utilisé par les SDK mobiles. La liste de
 démonstration est également disponible sans réseau, sans être présentée comme

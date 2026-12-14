@@ -21,11 +21,18 @@ class SignInScreen extends StatefulWidget {
 }
 
 class _SignInScreenState extends State<SignInScreen> {
+  static const _classes = <String, String>{
+    'm1-oigl': 'M1 OIGL',
+    'l3-oigl': 'L3 OIGL',
+    'l2-oigl': 'L2 OIGL',
+  };
+
   final _formKey = GlobalKey<FormState>();
   final _name = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
   final _enrollmentCode = TextEditingController();
+  String? _selectedClassId;
   AppRole _role = AppRole.student;
   bool _isRegistering = false;
   bool _isBusy = false;
@@ -58,12 +65,19 @@ class _SignInScreenState extends State<SignInScreen> {
                 'La scolarité attribue les autres rôles.',
           );
         }
+        final classId = _selectedClassId;
+        if (classId == null) {
+          throw FirebaseAuthException(
+            code: 'class-required',
+            message: 'Choisissez une classe dans la liste.',
+          );
+        }
         final user = await AuthService().registerStudent(
           name: _name.text,
           email: _email.text,
           password: _password.text,
           enrollmentCode: _enrollmentCode.text,
-          classId: 'm2-oigl',
+          classId: classId,
         );
         widget.onSignedIn(user);
       } else {
@@ -125,7 +139,7 @@ class _SignInScreenState extends State<SignInScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'EMIG · M2 OIGL',
+                            'EMIG',
                             style: TextStyle(
                               color: EmigTheme.blue,
                               fontSize: 12,
@@ -141,16 +155,6 @@ class _SignInScreenState extends State<SignInScreen> {
                             ),
                           ),
                         ],
-                      ),
-                      const Spacer(),
-                      _StatusPill(
-                        icon: widget.firebaseReady
-                            ? Icons.cloud_done_outlined
-                            : Icons.cloud_off_outlined,
-                        label: widget.firebaseReady ? 'En ligne' : 'Démo',
-                        color: widget.firebaseReady
-                            ? EmigTheme.green
-                            : EmigTheme.amber,
                       ),
                     ],
                   ),
@@ -232,7 +236,7 @@ class _SignInScreenState extends State<SignInScreen> {
                               controller: _email,
                               keyboardType: TextInputType.emailAddress,
                               decoration: const InputDecoration(
-                                labelText: 'E-mail institutionnel',
+                                labelText: 'Email',
                                 hintText: 'prenom.nom@emig.ne',
                                 prefixIcon: Icon(Icons.mail_outline),
                               ),
@@ -256,18 +260,72 @@ class _SignInScreenState extends State<SignInScreen> {
                             ),
                             if (_isRegistering) ...[
                               const SizedBox(height: 12),
-                              const InputDecorator(
-                                decoration: InputDecoration(
-                                  labelText: 'Classe / Promotion',
-                                  prefixIcon: Icon(Icons.groups_outlined),
+                              Autocomplete<String>(
+                                initialValue: TextEditingValue(
+                                  text: _classes[_selectedClassId] ?? '',
                                 ),
-                                child: Text('M2 OIGL (2026–2027)'),
+                                optionsBuilder: (value) {
+                                  final query = value.text.trim().toLowerCase();
+                                  return _classes.values.where(
+                                    (className) =>
+                                        className.toLowerCase().contains(query),
+                                  );
+                                },
+                                onSelected: (className) {
+                                  final classId = _classes.entries
+                                      .firstWhere(
+                                        (entry) => entry.value == className,
+                                      )
+                                      .key;
+                                  setState(() => _selectedClassId = classId);
+                                },
+                                fieldViewBuilder:
+                                    (
+                                      context,
+                                      controller,
+                                      focusNode,
+                                      onFieldSubmitted,
+                                    ) => TextFormField(
+                                      key: const ValueKey(
+                                        'registration-class-field',
+                                      ),
+                                      controller: controller,
+                                      focusNode: focusNode,
+                                      decoration: const InputDecoration(
+                                        labelText: 'Classe',
+                                        prefixIcon: Icon(Icons.groups_outlined),
+                                        suffixIcon: Icon(Icons.arrow_drop_down),
+                                      ),
+                                      validator: (_) => _selectedClassId == null
+                                          ? 'Sélectionnez une classe dans la liste.'
+                                          : null,
+                                      onChanged: (value) {
+                                        final normalized = value
+                                            .trim()
+                                            .toLowerCase();
+                                        final matches = _classes.entries.where(
+                                          (entry) =>
+                                              entry.value.toLowerCase() ==
+                                              normalized,
+                                        );
+                                        final classId = matches.isEmpty
+                                            ? null
+                                            : matches.first.key;
+                                        if (_selectedClassId != classId) {
+                                          setState(
+                                            () => _selectedClassId = classId,
+                                          );
+                                        }
+                                      },
+                                      onFieldSubmitted: (_) =>
+                                          onFieldSubmitted(),
+                                    ),
                               ),
                               const SizedBox(height: 12),
                               TextFormField(
                                 controller: _enrollmentCode,
                                 decoration: const InputDecoration(
-                                  labelText: 'Code d’inscription de la classe',
+                                  labelText: 'Code',
                                   prefixIcon: Icon(Icons.key_outlined),
                                 ),
                                 validator: (value) =>
@@ -300,89 +358,18 @@ class _SignInScreenState extends State<SignInScreen> {
                               label: Text(
                                 _isRegistering
                                     ? 'Créer mon compte EMIG'
-                                    : widget.firebaseReady
-                                    ? 'Se connecter avec Firebase'
-                                    : 'Continuer en mode démonstration',
+                                    : 'Se connecter',
                               ),
                             ),
-                            if (!widget.firebaseReady) ...[
-                              const SizedBox(height: 10),
-                              const Text(
-                                'Données fictives · Configurez Firebase pour '
-                                'activer les comptes et la synchronisation.',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  color: EmigTheme.muted,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ],
                           ],
                         ),
                       ),
                     ),
                   ),
-                  const SizedBox(height: 18),
-                  const Wrap(
-                    alignment: WrapAlignment.center,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 6,
-                    children: [
-                      Icon(
-                        Icons.verified_user_outlined,
-                        size: 18,
-                        color: EmigTheme.blue,
-                      ),
-                      Text(
-                        'Accès protégé par rôle · Firestore hors ligne',
-                        style: TextStyle(color: EmigTheme.muted, fontSize: 12),
-                      ),
-                    ],
-                  ),
                 ],
               ),
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _StatusPill extends StatelessWidget {
-  const _StatusPill({
-    required this.icon,
-    required this.label,
-    required this.color,
-  });
-
-  final IconData icon;
-  final String label;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(99),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 15, color: color),
-            const SizedBox(width: 5),
-            Text(
-              label,
-              style: TextStyle(
-                color: color,
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
         ),
       ),
     );

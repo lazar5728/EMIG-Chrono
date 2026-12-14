@@ -128,7 +128,7 @@ class _AppShellState extends State<AppShell> {
         demoSessions: _demoSessions,
         firebaseReady: widget.firebaseReady,
       ),
-      ProfileScreen(user: widget.user, firebaseReady: widget.firebaseReady),
+      ProfileScreen(user: widget.user),
     ],
     AppRole.teacher => [
       TimetableScreen(
@@ -138,7 +138,7 @@ class _AppShellState extends State<AppShell> {
         demoSessions: _demoSessions,
         firebaseReady: widget.firebaseReady,
       ),
-      ProfileScreen(user: widget.user, firebaseReady: widget.firebaseReady),
+      ProfileScreen(user: widget.user),
     ],
     AppRole.admin => [
       AdminScreen(
@@ -223,21 +223,6 @@ class _AppShellState extends State<AppShell> {
             child: EmigLogo(size: 44, background: Colors.white, padding: 3),
           ),
           actions: [
-            Padding(
-              padding: const EdgeInsets.only(right: 4),
-              child: Center(
-                child: Tooltip(
-                  message: widget.firebaseReady
-                      ? 'Synchronisation Firestore activée'
-                      : 'Mode démonstration, données fictives',
-                  child: Icon(
-                    widget.firebaseReady
-                        ? Icons.cloud_done_outlined
-                        : Icons.cloud_off_outlined,
-                  ),
-                ),
-              ),
-            ),
             PopupMenuButton<String>(
               tooltip: 'Compte',
               onSelected: (value) async {
@@ -250,11 +235,7 @@ class _AppShellState extends State<AppShell> {
                     children: [
                       const Icon(Icons.logout),
                       const SizedBox(width: 10),
-                      Text(
-                        widget.firebaseReady
-                            ? 'Se déconnecter'
-                            : 'Quitter la démonstration',
-                      ),
+                      const Text('Se déconnecter'),
                     ],
                   ),
                 ),

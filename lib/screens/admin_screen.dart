@@ -345,7 +345,7 @@ class _AdminScreenState extends State<AdminScreen> {
   TimeOfDay _end = const TimeOfDay(hour: 10, minute: 0);
   bool _saving = false;
   final Map<String, List<String>> _demoRecords = {
-    'classes': ['M2 OIGL · 2026–2027', 'M1 Informatique'],
+    'classes': ['M2 OIGL', 'M1 OIGL', 'L3 OIGL', 'L2 OIGL'],
     'matieres': [
       'Développement Mobile Flutter · 30h',
       'Architecture Cloud & Firebase · 24h',
@@ -381,8 +381,10 @@ class _AdminScreenState extends State<AdminScreen> {
         : {};
     _catalogOptions = {
       'classes': [
-        (id: 'm2-oigl', name: 'M2 OIGL', label: 'M2 OIGL · 2026–2027'),
-        (id: 'm1-info', name: 'M1 Informatique', label: 'M1 Informatique'),
+        (id: 'm2-oigl', name: 'M2 OIGL', label: 'M2 OIGL'),
+        (id: 'm1-oigl', name: 'M1 OIGL', label: 'M1 OIGL'),
+        (id: 'l3-oigl', name: 'L3 OIGL', label: 'L3 OIGL'),
+        (id: 'l2-oigl', name: 'L2 OIGL', label: 'L2 OIGL'),
       ],
       'matieres': [
         for (final subject in _subjects)

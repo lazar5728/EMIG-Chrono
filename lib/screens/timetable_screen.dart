@@ -62,7 +62,7 @@ class _TimetableScreenState extends State<TimetableScreen> {
   @override
   Widget build(BuildContext context) {
     if (!widget.firebaseReady) {
-      return _buildSchedule(widget.demoSessions, fromCache: true);
+      return _buildSchedule(widget.demoSessions);
     }
     return StreamBuilder<List<ScheduledSession>>(
       stream: _sessionStream,
@@ -73,7 +73,7 @@ class _TimetableScreenState extends State<TimetableScreen> {
         if (!snapshot.hasData) {
           return const Center(child: CircularProgressIndicator());
         }
-        return _buildSchedule(snapshot.data!, fromCache: false);
+        return _buildSchedule(snapshot.data!);
       },
     );
   }
@@ -103,10 +103,7 @@ class _TimetableScreenState extends State<TimetableScreen> {
     ),
   );
 
-  Widget _buildSchedule(
-    List<ScheduledSession> sessions, {
-    required bool fromCache,
-  }) {
+  Widget _buildSchedule(List<ScheduledSession> sessions) {
     final visibleSessions = widget.teacherId == null
         ? sessions
         : sessions
@@ -168,20 +165,6 @@ class _TimetableScreenState extends State<TimetableScreen> {
                 child: Text(
                   'Semaine du 07 au 12 décembre 2026',
                   style: Theme.of(context).textTheme.labelLarge,
-                ),
-              ),
-              Icon(
-                fromCache ? Icons.cloud_done_outlined : Icons.sync,
-                size: 17,
-                color: EmigTheme.green,
-              ),
-              const SizedBox(width: 5),
-              Text(
-                fromCache ? 'Démo hors ligne' : 'Cache Firestore actif',
-                style: const TextStyle(
-                  color: EmigTheme.green,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
                 ),
               ),
             ],

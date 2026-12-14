@@ -11,21 +11,23 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:emig_chrono/main.dart';
 
 void main() {
-  testWidgets('student can enter the demo schedule from sign-in', (
-    tester,
-  ) async {
+  testWidgets('student can enter the schedule from sign-in', (tester) async {
     await tester.pumpWidget(const EmigChronoApp(firebaseReady: false));
+    expect(find.text('Démo'), findsNothing);
+    expect(find.textContaining('Données fictives'), findsNothing);
+    expect(find.textContaining('Accès protégé'), findsNothing);
     await tester.enterText(
       find.byType(TextFormField).first,
       'etudiant@emig.ne',
     );
     await tester.enterText(find.byType(TextFormField).last, 'emig-demo');
-    await tester.tap(find.text('Continuer en mode démonstration'));
+    await tester.tap(find.text('Se connecter'));
     await tester.pumpAndSettle();
 
     expect(find.text('Lundi 7 décembre'), findsOneWidget);
     expect(find.text('Développement Mobile Flutter'), findsOneWidget);
-    expect(find.text('Démo hors ligne'), findsOneWidget);
+    expect(find.text('Démo hors ligne'), findsNothing);
+    expect(find.text('Cache Firestore actif'), findsNothing);
 
     await tester.tap(find.text('Semaine'));
     await tester.pumpAndSettle();
@@ -42,7 +44,7 @@ void main() {
       'scolarite@emig.ne',
     );
     await tester.enterText(find.byType(TextFormField).last, 'emig-demo');
-    await tester.tap(find.text('Continuer en mode démonstration'));
+    await tester.tap(find.text('Se connecter'));
     await tester.pumpAndSettle();
 
     await tester.ensureVisible(find.text('Créer la séance'));
@@ -51,5 +53,26 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('Salle 102 est déjà occupée'), findsOneWidget);
+  });
+
+  testWidgets('registration offers only the selected OIGL classes', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const EmigChronoApp(firebaseReady: false));
+    await tester.tap(find.text('Inscription'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Email'), findsOneWidget);
+    final classField = find.byKey(const ValueKey('registration-class-field'));
+    await tester.enterText(classField, 'l3');
+    await tester.pumpAndSettle();
+
+    expect(find.text('L3 OIGL'), findsOneWidget);
+    await tester.tap(find.text('L3 OIGL'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('M1 OIGL'), findsNothing);
+    expect(find.text('L2 OIGL'), findsNothing);
+    expect(find.text('Code'), findsOneWidget);
   });
 }

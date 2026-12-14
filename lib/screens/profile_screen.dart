@@ -4,14 +4,9 @@ import '../models/app_user.dart';
 import '../theme.dart';
 
 class ProfileScreen extends StatelessWidget {
-  const ProfileScreen({
-    super.key,
-    required this.user,
-    required this.firebaseReady,
-  });
+  const ProfileScreen({super.key, required this.user});
 
   final AppUser user;
-  final bool firebaseReady;
 
   @override
   Widget build(BuildContext context) => ListView(
@@ -76,14 +71,6 @@ class ProfileScreen extends StatelessWidget {
         title: 'Classe / Promotion',
         subtitle: user.className,
       ),
-      _InfoTile(
-        icon: firebaseReady ? Icons.cloud_done_outlined : Icons.cloud_off,
-        title: 'Synchronisation',
-        subtitle: firebaseReady
-            ? 'Firestore activé · cache hors ligne'
-            : 'Mode démonstration · données fictives',
-        iconColor: firebaseReady ? EmigTheme.green : EmigTheme.amber,
-      ),
       const _InfoTile(
         icon: Icons.notifications_active_outlined,
         title: 'Alertes de classe',
@@ -98,20 +85,18 @@ class _InfoTile extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.subtitle,
-    this.iconColor = EmigTheme.blue,
   });
 
   final IconData icon;
   final String title;
   final String subtitle;
-  final Color iconColor;
 
   @override
   Widget build(BuildContext context) => Card(
     color: Colors.white,
     elevation: 0,
     child: ListTile(
-      leading: Icon(icon, color: iconColor),
+      leading: Icon(icon, color: EmigTheme.blue),
       title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
       subtitle: Text(subtitle),
     ),

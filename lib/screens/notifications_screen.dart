@@ -24,7 +24,7 @@ class NotificationsScreen extends StatelessWidget {
             body:
                 'La séance de Pr. Ibrahim prévue en Salle 105 est annulée. '
                 'Un rattrapage sera programmé.',
-            age: 'Démo',
+            age: '',
             color: EmigTheme.red,
             icon: Icons.event_busy_outlined,
           ),
@@ -32,7 +32,7 @@ class NotificationsScreen extends StatelessWidget {
             type: 'Changement de salle',
             title: 'Architecture Cloud & Firebase',
             body: 'Le cours de 10:15 est déplacé de Amphi B vers la Salle 204.',
-            age: 'Démo',
+            age: '',
             color: EmigTheme.amber,
             icon: Icons.swap_horiz,
           ),
@@ -208,13 +208,14 @@ class _NotificationList extends StatelessWidget {
                         ),
                       ),
                     ),
-                    Text(
-                      item.age,
-                      style: const TextStyle(
-                        color: EmigTheme.muted,
-                        fontSize: 11,
+                    if (item.age.isNotEmpty)
+                      Text(
+                        item.age,
+                        style: const TextStyle(
+                          color: EmigTheme.muted,
+                          fontSize: 11,
+                        ),
                       ),
-                    ),
                   ],
                 ),
                 const SizedBox(height: 8),
