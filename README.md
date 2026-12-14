@@ -12,31 +12,35 @@ hebdomadaire reprend les créneaux, pauses et séances du PDF M2 OIGL fourni.
 - **Enseignant** : consulte ses propres cours et son profil.
 - **Scolarité** : gère les séances, classes, matières, salles et enseignants.
 
-Sans Firebase configuré, l’application propose une démonstration autonome
-alimentée par des données fictives. Elle ne crée ni compte ni écriture réseau en
-mode démonstration.
+## Comptes locaux
+
+Sur application installée, l’inscription crée le fichier texte
+`emig_accounts.json` dans le dossier privé des documents. Dans un navigateur,
+les mêmes données sont conservées dans le stockage local du navigateur. La
+connexion vérifie l’adresse e-mail et le mot de passe à partir de ces données.
+Le mot de passe n’est pas conservé en clair : seul un hachage avec sel est
+enregistré.
+
+Ces comptes restent locaux à l’appareil ou au profil du navigateur et ne sont
+pas synchronisés entre plusieurs appareils. Les comptes Firebase antérieurs ne
+sont pas importés automatiquement; ils doivent être réinscrits ici.
 
 ## Lancer l’application
 
 1. Installer Flutter et Dart (Dart `^3.13.5`).
 2. À la racine du projet, exécuter `flutter pub get`.
-3. Pour la démonstration, lancer `flutter run`.
-4. Pour connecter Firebase, créer un fichier local non versionné
-   `firebase.env.json` contenant `FIREBASE_API_KEY`, `FIREBASE_APP_ID`,
-   `FIREBASE_MESSAGING_SENDER_ID` et `FIREBASE_PROJECT_ID`, avec les valeurs
-   des applications Firebase de votre propre projet. Pour le Web, ajouter
-   `FIREBASE_AUTH_DOMAIN` et `FIREBASE_VAPID_KEY` si nécessaires. Lancer ensuite
-   `flutter run --dart-define-from-file=firebase.env.json`.
-5. Activer **Email/Password** dans Firebase Authentication et créer la base
-   Cloud Firestore.
-6. Déployer les règles et index : `firebase deploy --only firestore:rules,firestore:indexes`.
+3. Lancer l’application installée avec `flutter run`.
+4. Choisir **Inscription** pour créer le premier compte, puis utiliser la même
+   adresse e-mail et le même mot de passe pour les connexions suivantes.
 
-Les valeurs de configuration Firebase sont injectées au lancement et ignorées
-par Git ; aucun identifiant de votre projet n’est inclus dans le dépôt. Au
-premier lancement sans cette configuration, l’application reste en mode
-démonstration.
+La connexion locale est indépendante de Firebase. Les autres intégrations
+Firebase ne sont pas initialisées par ce parcours.
 
-## Modèle Firestore
+## Ancienne architecture Firebase
+
+Les collections et fonctions décrites ci-dessous restent dans le dépôt comme
+référence du précédent backend. Le parcours actuel d’inscription et de
+connexion ne les utilise pas et n’initialise pas Firebase.
 
 - `users/{uid}` : `name`, `email`, `role`, `classId`, `className`.
 - `classes/{classId}` : nom et année de promotion.
@@ -49,9 +53,10 @@ démonstration.
   `subjectId`, `classId` et `delegateId`.
 - `notifications/{notificationId}` : message ciblé, classe et date de création.
 
-Les nouveaux comptes étudiants s’inscrivent avec le code de classe fourni par
-la scolarité. Une Cloud Function valide ce code et crée leur profil avec le
-rôle et la classe autorisés. Créer les documents `classes/m1-oigl`,
+Dans l’ancien parcours serveur, les nouveaux comptes étudiants s’inscrivaient
+avec le code de classe fourni par la scolarité. Une Cloud Function validait ce
+code et créait leur profil avec le rôle et la classe autorisés. Créer les
+documents `classes/m1-oigl`,
 `classes/l3-oigl` et `classes/l2-oigl`, puis configurer le
 secret serveur sous la forme d’un objet JSON associant un code à chaque classe,
 par exemple
@@ -64,9 +69,8 @@ code correspondant à sa classe. Pour qu’un enseignant voie ses séances,
 l’identifiant du document dans `enseignants` doit être son UID Firebase
 Authentication, attribué par la scolarité.
 
-Le cache hors ligne Firestore est utilisé par les SDK mobiles. La liste de
-démonstration est également disponible sans réseau, sans être présentée comme
-une synchronisation Firebase.
+Le cache hors ligne Firestore était utilisé par les SDK mobiles dans ce
+parcours serveur; il n’est pas utilisé par la connexion locale actuelle.
 
 ## Notifications et fonctions serveur
 

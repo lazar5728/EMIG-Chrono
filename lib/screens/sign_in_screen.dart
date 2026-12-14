@@ -1,19 +1,20 @@
-import 'package:firebase_auth/firebase_auth.dart';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../models/app_user.dart';
-import '../services/auth_service.dart';
+import '../services/local_auth_service.dart';
 import '../theme.dart';
 import '../widgets/emig_logo.dart';
 
 class SignInScreen extends StatefulWidget {
   const SignInScreen({
     super.key,
-    required this.firebaseReady,
+    required this.authService,
     required this.onSignedIn,
   });
 
-  final bool firebaseReady;
+  final LocalAuthService authService;
   final ValueChanged<AppUser> onSignedIn;
 
   @override
@@ -31,9 +32,7 @@ class _SignInScreenState extends State<SignInScreen> {
   final _name = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
-  final _enrollmentCode = TextEditingController();
   String? _selectedClassId;
-  AppRole _role = AppRole.student;
   bool _isRegistering = false;
   bool _isBusy = false;
   String? _errorMessage;
@@ -43,7 +42,6 @@ class _SignInScreenState extends State<SignInScreen> {
     _name.dispose();
     _email.dispose();
     _password.dispose();
-    _enrollmentCode.dispose();
     super.dispose();
   }
 
@@ -54,69 +52,40 @@ class _SignInScreenState extends State<SignInScreen> {
       _errorMessage = null;
     });
     try {
-      if (!widget.firebaseReady) {
-        _continueWithDemo();
-      } else if (_isRegistering) {
-        if (_role != AppRole.student) {
-          throw FirebaseAuthException(
-            code: 'role-assignment-required',
-            message:
-                'Seuls les comptes étudiants peuvent s’inscrire. '
-                'La scolarité attribue les autres rôles.',
-          );
-        }
+      if (_isRegistering) {
         final classId = _selectedClassId;
         if (classId == null) {
-          throw FirebaseAuthException(
-            code: 'class-required',
-            message: 'Choisissez une classe dans la liste.',
+          setState(
+            () => _errorMessage = 'Choisissez une classe dans la liste.',
           );
+          return;
         }
-        final user = await AuthService().registerStudent(
+        final user = await widget.authService.registerStudent(
           name: _name.text,
           email: _email.text,
           password: _password.text,
-          enrollmentCode: _enrollmentCode.text,
           classId: classId,
+          className: _classes[classId]!,
         );
         widget.onSignedIn(user);
       } else {
-        final user = await AuthService().signIn(
+        final user = await widget.authService.signIn(
           email: _email.text,
           password: _password.text,
         );
         widget.onSignedIn(user);
       }
-    } on FirebaseAuthException catch (error) {
-      setState(() => _errorMessage = error.message ?? _authError(error.code));
-    } on FirebaseException catch (error) {
-      setState(() => _errorMessage = 'Erreur Firebase : ${error.message}');
+    } on LocalAuthException catch (error) {
+      setState(() => _errorMessage = error.message);
+    } on FileSystemException catch (error) {
+      setState(
+        () => _errorMessage =
+            'Impossible d’accéder au fichier local des comptes : ${error.message}',
+      );
     } finally {
       if (mounted) setState(() => _isBusy = false);
     }
   }
-
-  void _continueWithDemo() {
-    final name = _name.text.trim().isNotEmpty ? _name.text.trim() : _role.label;
-    widget.onSignedIn(
-      AppUser(
-        id: 'demo-${_role.name}',
-        name: name,
-        email: _email.text.trim().isEmpty ? 'demo@emig.ne' : _email.text.trim(),
-        role: _role,
-      ),
-    );
-  }
-
-  String _authError(String code) => switch (code) {
-    'invalid-email' => 'Adresse e-mail invalide.',
-    'invalid-credential' ||
-    'wrong-password' ||
-    'user-not-found' => 'Adresse e-mail ou mot de passe incorrect.',
-    'email-already-in-use' => 'Cette adresse e-mail est déjà utilisée.',
-    'weak-password' => 'Choisissez un mot de passe plus robuste.',
-    _ => 'Connexion impossible. Vérifiez vos identifiants et réessayez.',
-  };
 
   @override
   Widget build(BuildContext context) {
@@ -193,31 +162,6 @@ class _SignInScreenState extends State<SignInScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            if (!_isRegistering) ...[
-                              const Text(
-                                'Profil d’accès',
-                                style: TextStyle(fontWeight: FontWeight.w600),
-                              ),
-                              const SizedBox(height: 8),
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
-                                children: AppRole.values
-                                    .map(
-                                      (role) => ChoiceChip(
-                                        label: Text(role.label),
-                                        selected: _role == role,
-                                        onSelected: (selected) {
-                                          if (selected) {
-                                            setState(() => _role = role);
-                                          }
-                                        },
-                                      ),
-                                    )
-                                    .toList(),
-                              ),
-                              const SizedBox(height: 14),
-                            ],
                             if (_isRegistering) ...[
                               TextFormField(
                                 controller: _name,
@@ -320,19 +264,6 @@ class _SignInScreenState extends State<SignInScreen> {
                                       onFieldSubmitted: (_) =>
                                           onFieldSubmitted(),
                                     ),
-                              ),
-                              const SizedBox(height: 12),
-                              TextFormField(
-                                controller: _enrollmentCode,
-                                decoration: const InputDecoration(
-                                  labelText: 'Code',
-                                  prefixIcon: Icon(Icons.key_outlined),
-                                ),
-                                validator: (value) =>
-                                    _isRegistering &&
-                                        (value == null || value.length < 6)
-                                    ? 'Saisissez le code communiqué par la scolarité.'
-                                    : null,
                               ),
                             ],
                             if (_errorMessage != null) ...[
