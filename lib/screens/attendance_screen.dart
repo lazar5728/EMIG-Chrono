@@ -106,6 +106,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
         sessions
             .where(
               (session) =>
+                  session.classId == widget.user.classId &&
                   session.startAt.year == 2026 &&
                   session.startAt.month == 12 &&
                   session.startAt.day == 9,
@@ -149,13 +150,13 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                 style: Theme.of(context).textTheme.titleLarge,
               ),
             ),
-            const _RoleBadge(),
+            _RoleBadge(className: widget.user.className),
           ],
         ),
         const SizedBox(height: 4),
-        const Text(
-          'Mercredi 09 décembre · M2 OIGL',
-          style: TextStyle(color: EmigTheme.muted),
+        Text(
+          'Mercredi 09 décembre · ${widget.user.className}',
+          style: const TextStyle(color: EmigTheme.muted),
         ),
         const SizedBox(height: 16),
         if (todaySessions.isEmpty)
@@ -213,7 +214,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
             ),
             const SizedBox(height: 8),
           ]
-        else
+        else if (widget.user.classId == 'm2-oigl')
           for (final module in demoModuleProgress) ...[
             _ModuleProgressCard(
               name: module.name,
@@ -223,7 +224,12 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
               targetHours: module.target,
             ),
             const SizedBox(height: 8),
-          ],
+          ]
+        else
+          const Text(
+            'Aucune matière configurée pour cette classe.',
+            style: TextStyle(color: EmigTheme.muted),
+          ),
       ],
     );
   }
@@ -498,7 +504,9 @@ class _ModuleProgressCard extends StatelessWidget {
 }
 
 class _RoleBadge extends StatelessWidget {
-  const _RoleBadge();
+  const _RoleBadge({required this.className});
+
+  final String className;
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
@@ -506,11 +514,11 @@ class _RoleBadge extends StatelessWidget {
       color: const Color(0xFFEAF1FA),
       borderRadius: BorderRadius.circular(99),
     ),
-    child: const Padding(
+    child: Padding(
       padding: EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       child: Text(
-        'Délégué M2 OIGL',
-        style: TextStyle(
+        'Délégué $className',
+        style: const TextStyle(
           color: EmigTheme.blue,
           fontWeight: FontWeight.w600,
           fontSize: 11,

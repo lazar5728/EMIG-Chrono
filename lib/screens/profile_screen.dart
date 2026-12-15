@@ -68,8 +68,12 @@ class ProfileScreen extends StatelessWidget {
       const SizedBox(height: 12),
       _InfoTile(
         icon: Icons.groups_outlined,
-        title: 'Classe / Promotion',
-        subtitle: user.className,
+        title: user.role == AppRole.teacher
+            ? 'Profil enseignant associé'
+            : 'Classe / Promotion',
+        subtitle: user.role == AppRole.teacher
+            ? user.teacherName ?? ''
+            : user.className,
       ),
       const _InfoTile(
         icon: Icons.notifications_active_outlined,

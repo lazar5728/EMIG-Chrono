@@ -27,6 +27,8 @@ class AppUser {
     required this.role,
     this.classId = 'm2-oigl',
     this.className = 'M2 OIGL',
+    this.teacherId,
+    this.teacherName,
   });
 
   final String id;
@@ -35,6 +37,8 @@ class AppUser {
   final AppRole role;
   final String classId;
   final String className;
+  final String? teacherId;
+  final String? teacherName;
 
   factory AppUser.fromProfile({
     required String id,
@@ -48,6 +52,8 @@ class AppUser {
       role: AppRole.fromValue(profile['role']),
       classId: profile['classId'] as String? ?? '',
       className: profile['className'] as String? ?? '',
+      teacherId: profile['teacherId'] as String?,
+      teacherName: profile['teacherName'] as String?,
     );
   }
 }

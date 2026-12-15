@@ -39,6 +39,7 @@ class _EmigChronoAppState extends State<EmigChronoApp> {
           : AppShell(
               user: _user!,
               firebaseReady: false,
+              authService: _authService,
               onSignOut: () async {
                 if (mounted) setState(() => _user = null);
               },

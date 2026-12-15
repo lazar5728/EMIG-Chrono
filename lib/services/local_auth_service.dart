@@ -30,6 +30,22 @@ class LocalAuthService {
 
   final AccountsFileProvider? fileProvider;
 
+  Future<bool> hasAdminAccount() async => (await _readAccounts()).any(
+    (account) => account['role'] == AppRole.admin.name,
+  );
+
+  Future<List<AppUser>> listAccounts() async {
+    final accounts = await _readAccounts();
+    return [
+      for (final account in accounts)
+        AppUser.fromProfile(
+          id: account['id'] as String,
+          email: account['email'] as String,
+          profile: account,
+        ),
+    ];
+  }
+
   Future<AppUser> signIn({
     required String email,
     required String password,
@@ -65,26 +81,48 @@ class LocalAuthService {
     );
   }
 
-  Future<AppUser> registerStudent({
+  Future<AppUser> register({
     required String name,
     required String email,
     required String password,
-    required String classId,
-    required String className,
+    required AppRole role,
+    String? classId,
+    String? className,
+    String? teacherId,
+    String? teacherName,
   }) async {
     final normalizedName = name.trim();
     final normalizedEmail = email.trim().toLowerCase();
+    final normalizedTeacherName = teacherName?.trim();
+    final normalizedClassName = className?.trim();
+    final requiresClass = role == AppRole.student || role == AppRole.delegate;
+    final requiresTeacher = role == AppRole.teacher;
+
     if (normalizedName.length < 2 ||
         !normalizedEmail.contains('@') ||
         password.length < 6 ||
-        classId.isEmpty ||
-        className.isEmpty) {
+        (requiresClass &&
+            (classId == null ||
+                classId.isEmpty ||
+                normalizedClassName == null ||
+                normalizedClassName.isEmpty)) ||
+        (requiresTeacher &&
+            (teacherId == null ||
+                teacherId.isEmpty ||
+                normalizedTeacherName == null ||
+                normalizedTeacherName.isEmpty))) {
       throw const LocalAuthException(
         'Vérifiez les informations saisies puis réessayez.',
       );
     }
 
     final accounts = await _readAccounts();
+    if (role == AppRole.admin &&
+        accounts.any((account) => account['role'] == AppRole.admin.name)) {
+      throw const LocalAuthException(
+        'Un compte Scolarité existe déjà sur cet appareil.',
+      );
+    }
     if (accounts.any((account) => account['email'] == normalizedEmail)) {
       throw const LocalAuthException(
         'Cette adresse e-mail est déjà enregistrée.',
@@ -97,9 +135,15 @@ class LocalAuthService {
       'id': 'local-${DateTime.now().microsecondsSinceEpoch}',
       'name': normalizedName,
       'email': normalizedEmail,
-      'role': 'student',
-      'classId': classId,
-      'className': className,
+      'role': role.name,
+      if (requiresClass) ...{
+        'classId': classId,
+        'className': normalizedClassName,
+      },
+      if (requiresTeacher) ...{
+        'teacherId': teacherId,
+        'teacherName': normalizedTeacherName,
+      },
       'passwordSalt': _encodeHex(salt),
       'passwordHash': _encodeHex(passwordHash),
       'passwordIterations': _passwordIterations,
@@ -112,6 +156,66 @@ class LocalAuthService {
       email: normalizedEmail,
       profile: account,
     );
+  }
+
+  Future<void> updateAccountRole({
+    required String actorId,
+    required String accountId,
+    required AppRole role,
+    String? classId,
+    String? className,
+    String? teacherId,
+    String? teacherName,
+  }) async {
+    final accounts = await _readAccounts();
+    final actor = accounts.where((account) => account['id'] == actorId);
+    final target = accounts.where((account) => account['id'] == accountId);
+    if (actor.isEmpty || actor.first['role'] != AppRole.admin.name) {
+      throw const LocalAuthException(
+        'Seul un compte Scolarité peut modifier les rôles.',
+      );
+    }
+    if (target.isEmpty) {
+      throw const LocalAuthException('Ce compte n’existe plus.');
+    }
+    if (actorId == accountId && role != AppRole.admin) {
+      throw const LocalAuthException(
+        'Le compte Scolarité connecté ne peut pas retirer son propre accès.',
+      );
+    }
+    if (role == AppRole.student || role == AppRole.delegate) {
+      if (classId == null || classId.isEmpty || className?.isEmpty != false) {
+        throw const LocalAuthException(
+          'Une classe doit être choisie pour ce rôle.',
+        );
+      }
+    }
+    if (role == AppRole.teacher &&
+        (teacherId == null ||
+            teacherId.isEmpty ||
+            teacherName?.isEmpty != false)) {
+      throw const LocalAuthException(
+        'Un profil enseignant doit être choisi pour ce rôle.',
+      );
+    }
+
+    final account = target.first;
+    account
+      ..['role'] = role.name
+      ..remove('classId')
+      ..remove('className')
+      ..remove('teacherId')
+      ..remove('teacherName');
+    if (role == AppRole.student || role == AppRole.delegate) {
+      account
+        ..['classId'] = classId
+        ..['className'] = className!.trim();
+    } else if (role == AppRole.teacher) {
+      account
+        ..['teacherId'] = teacherId
+        ..['teacherName'] = teacherName!.trim();
+    }
+    await _writeAccounts(accounts);
   }
 
   Future<List<Map<String, dynamic>>> _readAccounts() async {
@@ -145,14 +249,18 @@ class LocalAuthService {
         'Le fichier local des comptes a un format invalide.',
       );
     }
-    return decoded.map((entry) {
+    final accounts = <Map<String, dynamic>>[];
+    for (final entry in decoded) {
       if (entry is! Map<String, dynamic> ||
           entry['id'] is! String ||
           entry['name'] is! String ||
           entry['email'] is! String ||
-          entry['role'] != 'student' ||
-          entry['classId'] is! String ||
-          entry['className'] is! String ||
+          !const {
+            'student',
+            'delegate',
+            'teacher',
+            'admin',
+          }.contains(entry['role']) ||
           entry['passwordSalt'] is! String ||
           (entry['passwordSalt'] as String).length != 32 ||
           entry['passwordHash'] is! String ||
@@ -162,8 +270,27 @@ class LocalAuthService {
           'Une entrée du fichier local des comptes est invalide.',
         );
       }
-      return Map<String, dynamic>.from(entry);
-    }).toList();
+      final role = entry['role'] as String;
+      final hasClass =
+          role == AppRole.student.name || role == AppRole.delegate.name;
+      final hasTeacher = role == AppRole.teacher.name;
+      if ((hasClass &&
+              (entry['classId'] is! String ||
+                  (entry['classId'] as String).isEmpty ||
+                  entry['className'] is! String ||
+                  (entry['className'] as String).isEmpty)) ||
+          (hasTeacher &&
+              (entry['teacherId'] is! String ||
+                  (entry['teacherId'] as String).isEmpty ||
+                  entry['teacherName'] is! String ||
+                  (entry['teacherName'] as String).isEmpty))) {
+        throw const LocalAuthException(
+          'Une entrée du fichier local des comptes est invalide.',
+        );
+      }
+      accounts.add(Map<String, dynamic>.from(entry));
+    }
+    return accounts;
   }
 
   Future<void> _writeAccounts(List<Map<String, dynamic>> accounts) async {

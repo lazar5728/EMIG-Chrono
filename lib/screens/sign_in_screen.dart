@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import '../data/demo_schedule.dart';
 import '../models/app_user.dart';
 import '../services/local_auth_service.dart';
 import '../theme.dart';
@@ -23,9 +24,13 @@ class SignInScreen extends StatefulWidget {
 
 class _SignInScreenState extends State<SignInScreen> {
   static const _classes = <String, String>{
+    'm2-oigl': 'M2 OIGL',
     'm1-oigl': 'M1 OIGL',
     'l3-oigl': 'L3 OIGL',
     'l2-oigl': 'L2 OIGL',
+  };
+  static final _teachers = <String, String>{
+    for (final session in demoSchedule) session.teacherId: session.teacherName,
   };
 
   final _formKey = GlobalKey<FormState>();
@@ -33,9 +38,50 @@ class _SignInScreenState extends State<SignInScreen> {
   final _email = TextEditingController();
   final _password = TextEditingController();
   String? _selectedClassId;
+  String? _selectedTeacherId;
+  AppRole _selectedRole = AppRole.student;
   bool _isRegistering = false;
   bool _isBusy = false;
+  bool _accountsLoaded = false;
+  bool _accountStoreAvailable = true;
+  bool _hasAdmin = true;
   String? _errorMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAccountState();
+  }
+
+  Future<void> _loadAccountState() async {
+    try {
+      final hasAdmin = await widget.authService.hasAdminAccount();
+      if (!mounted) return;
+      setState(() {
+        _hasAdmin = hasAdmin;
+        _accountsLoaded = true;
+        if (!hasAdmin) {
+          _isRegistering = true;
+          _selectedRole = AppRole.admin;
+        }
+      });
+    } on LocalAuthException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _accountsLoaded = true;
+        _accountStoreAvailable = false;
+        _errorMessage = error.message;
+      });
+    } on FileSystemException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _accountsLoaded = true;
+        _accountStoreAvailable = false;
+        _errorMessage =
+            'Impossible d’accéder au fichier local des comptes : ${error.message}';
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -53,19 +99,30 @@ class _SignInScreenState extends State<SignInScreen> {
     });
     try {
       if (_isRegistering) {
-        final classId = _selectedClassId;
-        if (classId == null) {
+        final role = _hasAdmin ? _selectedRole : AppRole.admin;
+        final requiresClass =
+            role == AppRole.student || role == AppRole.delegate;
+        final classId = requiresClass ? _selectedClassId : null;
+        final teacherId = role == AppRole.teacher ? _selectedTeacherId : null;
+        if (requiresClass && classId == null) {
           setState(
             () => _errorMessage = 'Choisissez une classe dans la liste.',
           );
           return;
         }
-        final user = await widget.authService.registerStudent(
-          name: _name.text,
+        if (_selectedRole == AppRole.teacher && teacherId == null) {
+          setState(() => _errorMessage = 'Choisissez votre profil enseignant.');
+          return;
+        }
+        final user = await widget.authService.register(
+          name: teacherId == null ? _name.text : _teachers[teacherId]!,
           email: _email.text,
           password: _password.text,
+          role: role,
           classId: classId,
-          className: _classes[classId]!,
+          className: classId == null ? null : _classes[classId],
+          teacherId: teacherId,
+          teacherName: teacherId == null ? null : _teachers[teacherId],
         );
         widget.onSignedIn(user);
       } else {
@@ -140,7 +197,7 @@ class _SignInScreenState extends State<SignInScreen> {
                       ButtonSegment(value: true, label: Text('Inscription')),
                     ],
                     selected: {_isRegistering},
-                    onSelectionChanged: _isBusy
+                    onSelectionChanged: _isBusy || !_accountsLoaded
                         ? null
                         : (value) => setState(() {
                             _isRegistering = value.first;
@@ -163,17 +220,30 @@ class _SignInScreenState extends State<SignInScreen> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             if (_isRegistering) ...[
-                              TextFormField(
-                                controller: _name,
-                                decoration: const InputDecoration(
-                                  labelText: 'Nom complet',
-                                  prefixIcon: Icon(Icons.person_outline),
+                              if (!_hasAdmin)
+                                const _InlineMessage(
+                                  icon: Icons.admin_panel_settings_outlined,
+                                  color: EmigTheme.blue,
+                                  message:
+                                      'Configuration Scolarité : le responsable '
+                                      'crée ici le premier compte d’administration '
+                                      'de cet appareil avant de le remettre. '
+                                      'La première inscription obtient ce rôle; '
+                                      'aucun serveur ne vérifie l’identité.',
                                 ),
-                                validator: (value) =>
-                                    value == null || value.trim().isEmpty
-                                    ? 'Saisissez votre nom.'
-                                    : null,
-                              ),
+                              if (!_hasAdmin ||
+                                  _selectedRole != AppRole.teacher)
+                                TextFormField(
+                                  controller: _name,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Nom complet',
+                                    prefixIcon: Icon(Icons.person_outline),
+                                  ),
+                                  validator: (value) =>
+                                      value == null || value.trim().isEmpty
+                                      ? 'Saisissez votre nom.'
+                                      : null,
+                                ),
                               const SizedBox(height: 12),
                             ],
                             TextFormField(
@@ -202,69 +272,139 @@ class _SignInScreenState extends State<SignInScreen> {
                                   ? 'Le mot de passe doit contenir 6 caractères minimum.'
                                   : null,
                             ),
-                            if (_isRegistering) ...[
+                            if (_isRegistering && _hasAdmin) ...[
                               const SizedBox(height: 12),
-                              Autocomplete<String>(
-                                initialValue: TextEditingValue(
-                                  text: _classes[_selectedClassId] ?? '',
+                              DropdownButtonFormField<AppRole>(
+                                key: const ValueKey('registration-role-field'),
+                                initialValue: _selectedRole,
+                                isExpanded: true,
+                                decoration: const InputDecoration(
+                                  labelText: 'Rôle',
+                                  prefixIcon: Icon(Icons.badge_outlined),
                                 ),
-                                optionsBuilder: (value) {
-                                  final query = value.text.trim().toLowerCase();
-                                  return _classes.values.where(
-                                    (className) =>
-                                        className.toLowerCase().contains(query),
-                                  );
-                                },
-                                onSelected: (className) {
-                                  final classId = _classes.entries
-                                      .firstWhere(
-                                        (entry) => entry.value == className,
-                                      )
-                                      .key;
-                                  setState(() => _selectedClassId = classId);
-                                },
-                                fieldViewBuilder:
-                                    (
-                                      context,
-                                      controller,
-                                      focusNode,
-                                      onFieldSubmitted,
-                                    ) => TextFormField(
-                                      key: const ValueKey(
-                                        'registration-class-field',
-                                      ),
-                                      controller: controller,
-                                      focusNode: focusNode,
-                                      decoration: const InputDecoration(
-                                        labelText: 'Classe',
-                                        prefixIcon: Icon(Icons.groups_outlined),
-                                        suffixIcon: Icon(Icons.arrow_drop_down),
-                                      ),
-                                      validator: (_) => _selectedClassId == null
-                                          ? 'Sélectionnez une classe dans la liste.'
-                                          : null,
-                                      onChanged: (value) {
-                                        final normalized = value
-                                            .trim()
-                                            .toLowerCase();
-                                        final matches = _classes.entries.where(
-                                          (entry) =>
-                                              entry.value.toLowerCase() ==
-                                              normalized,
-                                        );
-                                        final classId = matches.isEmpty
-                                            ? null
-                                            : matches.first.key;
-                                        if (_selectedClassId != classId) {
-                                          setState(
-                                            () => _selectedClassId = classId,
-                                          );
-                                        }
+                                items: const [
+                                  DropdownMenuItem(
+                                    value: AppRole.student,
+                                    child: Text('Étudiant'),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: AppRole.delegate,
+                                    child: Text('Délégué'),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: AppRole.teacher,
+                                    child: Text('Enseignant'),
+                                  ),
+                                ],
+                                onChanged: _isBusy
+                                    ? null
+                                    : (role) {
+                                        if (role == null) return;
+                                        setState(() {
+                                          _selectedRole = role;
+                                          _errorMessage = null;
+                                        });
                                       },
-                                      onFieldSubmitted: (_) =>
-                                          onFieldSubmitted(),
-                                    ),
                               ),
+                              const SizedBox(height: 12),
+                              if (_selectedRole == AppRole.student ||
+                                  _selectedRole == AppRole.delegate)
+                                Autocomplete<String>(
+                                  initialValue: TextEditingValue(
+                                    text: _classes[_selectedClassId] ?? '',
+                                  ),
+                                  optionsBuilder: (value) {
+                                    final query = value.text
+                                        .trim()
+                                        .toLowerCase();
+                                    return _classes.values.where(
+                                      (className) => className
+                                          .toLowerCase()
+                                          .contains(query),
+                                    );
+                                  },
+                                  onSelected: (className) {
+                                    final classId = _classes.entries
+                                        .firstWhere(
+                                          (entry) => entry.value == className,
+                                        )
+                                        .key;
+                                    setState(() => _selectedClassId = classId);
+                                  },
+                                  fieldViewBuilder:
+                                      (
+                                        context,
+                                        controller,
+                                        focusNode,
+                                        onFieldSubmitted,
+                                      ) => TextFormField(
+                                        key: const ValueKey(
+                                          'registration-class-field',
+                                        ),
+                                        controller: controller,
+                                        focusNode: focusNode,
+                                        decoration: const InputDecoration(
+                                          labelText: 'Classe',
+                                          prefixIcon: Icon(
+                                            Icons.groups_outlined,
+                                          ),
+                                          suffixIcon: Icon(
+                                            Icons.arrow_drop_down,
+                                          ),
+                                        ),
+                                        validator: (_) =>
+                                            _selectedClassId == null
+                                            ? 'Sélectionnez une classe dans la liste.'
+                                            : null,
+                                        onChanged: (value) {
+                                          final normalized = value
+                                              .trim()
+                                              .toLowerCase();
+                                          final matches = _classes.entries
+                                              .where(
+                                                (entry) =>
+                                                    entry.value.toLowerCase() ==
+                                                    normalized,
+                                              );
+                                          final classId = matches.isEmpty
+                                              ? null
+                                              : matches.first.key;
+                                          if (_selectedClassId != classId) {
+                                            setState(
+                                              () => _selectedClassId = classId,
+                                            );
+                                          }
+                                        },
+                                        onFieldSubmitted: (_) =>
+                                            onFieldSubmitted(),
+                                      ),
+                                ),
+                              if (_selectedRole == AppRole.teacher)
+                                DropdownButtonFormField<String>(
+                                  key: const ValueKey(
+                                    'registration-teacher-field',
+                                  ),
+                                  initialValue: _selectedTeacherId,
+                                  isExpanded: true,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Profil enseignant',
+                                    prefixIcon: Icon(Icons.school_outlined),
+                                  ),
+                                  items: [
+                                    for (final entry in _teachers.entries)
+                                      DropdownMenuItem(
+                                        value: entry.key,
+                                        child: Text(entry.value),
+                                      ),
+                                  ],
+                                  validator: (value) => value == null
+                                      ? 'Choisissez votre profil enseignant.'
+                                      : null,
+                                  onChanged: (teacherId) => setState(() {
+                                    _selectedTeacherId = teacherId;
+                                    _errorMessage = null;
+                                  }),
+                                ),
                             ],
                             if (_errorMessage != null) ...[
                               const SizedBox(height: 12),
@@ -276,7 +416,12 @@ class _SignInScreenState extends State<SignInScreen> {
                             ],
                             const SizedBox(height: 18),
                             FilledButton.icon(
-                              onPressed: _isBusy ? null : _submit,
+                              onPressed:
+                                  _isBusy ||
+                                      !_accountsLoaded ||
+                                      !_accountStoreAvailable
+                                  ? null
+                                  : _submit,
                               icon: _isBusy
                                   ? const SizedBox.square(
                                       dimension: 18,
@@ -287,7 +432,11 @@ class _SignInScreenState extends State<SignInScreen> {
                                     )
                                   : const Icon(Icons.arrow_forward),
                               label: Text(
-                                _isRegistering
+                                !_accountsLoaded
+                                    ? 'Chargement des comptes…'
+                                    : _isRegistering && !_hasAdmin
+                                    ? 'Créer le compte Scolarité'
+                                    : _isRegistering
                                     ? 'Créer mon compte EMIG'
                                     : 'Se connecter',
                               ),

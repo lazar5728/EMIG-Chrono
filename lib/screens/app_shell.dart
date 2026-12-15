@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../data/demo_schedule.dart';
 import '../models/app_user.dart';
 import '../models/scheduled_session.dart';
+import '../services/local_auth_service.dart';
 import '../services/schedule_repository.dart';
 import '../widgets/emig_logo.dart';
 import 'admin_screen.dart';
@@ -21,11 +22,13 @@ class AppShell extends StatefulWidget {
     required this.user,
     required this.firebaseReady,
     required this.onSignOut,
+    required this.authService,
   });
 
   final AppUser user;
   final bool firebaseReady;
   final Future<void> Function() onSignOut;
+  final LocalAuthService authService;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -144,6 +147,8 @@ class _AppShellState extends State<AppShell> {
       AdminScreen(
         demoSessions: _demoSessions,
         firebaseReady: widget.firebaseReady,
+        authService: widget.authService,
+        currentUser: widget.user,
         onSessionChanged: (session) {
           setState(() {
             final index = _demoSessions.indexWhere(
@@ -168,6 +173,7 @@ class _AppShellState extends State<AppShell> {
 
   String _demoTeacherId(AppUser user) {
     if (widget.firebaseReady) return user.id;
+    if (user.teacherId != null) return user.teacherId!;
     final normalized = user.email.toLowerCase();
     if (normalized.contains('mahamane')) return 'teacher-mahamane';
     if (normalized.contains('ibrahim')) return 'teacher-ibrahim';
@@ -199,6 +205,11 @@ class _AppShellState extends State<AppShell> {
   @override
   Widget build(BuildContext context) {
     final destinations = _destinations;
+    final userContext = widget.user.role == AppRole.teacher
+        ? widget.user.teacherName ?? widget.user.name
+        : widget.user.role == AppRole.admin
+        ? 'Gestion'
+        : widget.user.className;
     return ScaffoldMessenger(
       key: _scaffoldMessengerKey,
       child: Scaffold(
@@ -212,7 +223,7 @@ class _AppShellState extends State<AppShell> {
                 style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
               ),
               Text(
-                '${widget.user.role.label} · ${widget.user.className}',
+                '${widget.user.role.label} · $userContext',
                 style: const TextStyle(fontSize: 12, color: Colors.white70),
               ),
             ],

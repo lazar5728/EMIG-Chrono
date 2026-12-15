@@ -1,8 +1,12 @@
+import 'dart:io';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
+import '../models/app_user.dart';
 import '../models/scheduled_session.dart';
 import '../services/admin_repository.dart';
+import '../services/local_auth_service.dart';
 import '../services/schedule_repository.dart';
 import '../services/schedule_rules.dart';
 import '../theme.dart';
@@ -13,11 +17,15 @@ class AdminScreen extends StatefulWidget {
     required this.demoSessions,
     required this.firebaseReady,
     required this.onSessionChanged,
+    required this.authService,
+    required this.currentUser,
   });
 
   final List<ScheduledSession> demoSessions;
   final bool firebaseReady;
   final ValueChanged<ScheduledSession> onSessionChanged;
+  final LocalAuthService authService;
+  final AppUser currentUser;
 
   @override
   State<AdminScreen> createState() => _AdminScreenState();
@@ -310,6 +318,13 @@ class _AdminScreenState extends State<AdminScreen> {
     'Salles',
     'Enseignants',
     'Classes',
+    'Comptes',
+  ];
+  static const _classes = [
+    (id: 'm2-oigl', name: 'M2 OIGL'),
+    (id: 'm1-oigl', name: 'M1 OIGL'),
+    (id: 'l3-oigl', name: 'L3 OIGL'),
+    (id: 'l2-oigl', name: 'L2 OIGL'),
   ];
   static const _subjects = [
     ('flutter', 'Développement Mobile Flutter', 30),
@@ -344,6 +359,7 @@ class _AdminScreenState extends State<AdminScreen> {
   TimeOfDay _start = const TimeOfDay(hour: 8, minute: 0);
   TimeOfDay _end = const TimeOfDay(hour: 10, minute: 0);
   bool _saving = false;
+  late Future<List<AppUser>> _accountsFuture;
   final Map<String, List<String>> _demoRecords = {
     'classes': ['M2 OIGL', 'M1 OIGL', 'L3 OIGL', 'L2 OIGL'],
     'matieres': [
@@ -366,6 +382,7 @@ class _AdminScreenState extends State<AdminScreen> {
   @override
   void initState() {
     super.initState();
+    _accountsFuture = widget.authService.listAccounts();
     _catalogStreams = widget.firebaseReady
         ? {
             for (final collection in [
@@ -760,6 +777,8 @@ class _AdminScreenState extends State<AdminScreen> {
           _sessionForm(context),
           const SizedBox(height: 18),
           _sessionList(),
+        ] else if (_section == 5) ...[
+          _accountList(),
         ] else
           _entityList(context),
       ],
@@ -874,6 +893,174 @@ class _AdminScreenState extends State<AdminScreen> {
       ),
     ),
   );
+
+  Widget _accountList() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Text(
+        'Comptes sur cet appareil',
+        style: Theme.of(context).textTheme.titleLarge,
+      ),
+      const SizedBox(height: 6),
+      const Text(
+        'Les rôles et comptes locaux ne sont pas synchronisés avec les autres téléphones.',
+        style: TextStyle(color: EmigTheme.muted),
+      ),
+      const SizedBox(height: 12),
+      FutureBuilder<List<AppUser>>(
+        future: _accountsFuture,
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return Text(
+              'Impossible de lire les comptes locaux : ${snapshot.error}',
+              style: const TextStyle(color: EmigTheme.red),
+            );
+          }
+          if (!snapshot.hasData) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          return Column(
+            children: [
+              for (final account in snapshot.data!)
+                Card(
+                  color: Colors.white,
+                  elevation: 0,
+                  child: ListTile(
+                    leading: const Icon(Icons.person_outline),
+                    title: Text(account.name),
+                    subtitle: Text('${account.email} · ${account.role.label}'),
+                    trailing: IconButton(
+                      tooltip: 'Modifier le rôle',
+                      icon: const Icon(Icons.edit_outlined),
+                      onPressed: () => _editAccount(account),
+                    ),
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+    ],
+  );
+
+  Future<void> _editAccount(AppUser account) async {
+    var role = account.role;
+    var classId = _classes.any((item) => item.id == account.classId)
+        ? account.classId
+        : _classes.first.id;
+    var teacherId = _teachers.any((item) => item.$1 == account.teacherId)
+        ? account.teacherId!
+        : _teachers.first.$1;
+    String? errorMessage;
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, updateDialog) => AlertDialog(
+          title: Text('Accès · ${account.name}'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DropdownButtonFormField<AppRole>(
+                initialValue: role,
+                decoration: const InputDecoration(labelText: 'Rôle'),
+                items: [
+                  for (final item in AppRole.values)
+                    DropdownMenuItem(value: item, child: Text(item.label)),
+                ],
+                onChanged: (value) {
+                  if (value != null) updateDialog(() => role = value);
+                },
+              ),
+              if (role == AppRole.student || role == AppRole.delegate)
+                DropdownButtonFormField<String>(
+                  initialValue: classId,
+                  decoration: const InputDecoration(labelText: 'Classe'),
+                  items: [
+                    for (final item in _classes)
+                      DropdownMenuItem(value: item.id, child: Text(item.name)),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) updateDialog(() => classId = value);
+                  },
+                ),
+              if (role == AppRole.teacher)
+                DropdownButtonFormField<String>(
+                  initialValue: teacherId,
+                  decoration: const InputDecoration(
+                    labelText: 'Profil enseignant',
+                  ),
+                  items: [
+                    for (final item in _teachers)
+                      DropdownMenuItem(value: item.$1, child: Text(item.$2)),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) updateDialog(() => teacherId = value);
+                  },
+                ),
+              if (errorMessage != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  errorMessage!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Annuler'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                updateDialog(() => errorMessage = null);
+                try {
+                  final selectedClass = _classes.firstWhere(
+                    (item) => item.id == classId,
+                  );
+                  final selectedTeacher = _teachers.firstWhere(
+                    (item) => item.$1 == teacherId,
+                  );
+                  await widget.authService.updateAccountRole(
+                    actorId: widget.currentUser.id,
+                    accountId: account.id,
+                    role: role,
+                    classId: role == AppRole.student || role == AppRole.delegate
+                        ? selectedClass.id
+                        : null,
+                    className:
+                        role == AppRole.student || role == AppRole.delegate
+                        ? selectedClass.name
+                        : null,
+                    teacherId: role == AppRole.teacher
+                        ? selectedTeacher.$1
+                        : null,
+                    teacherName: role == AppRole.teacher
+                        ? selectedTeacher.$2
+                        : null,
+                  );
+                  if (dialogContext.mounted) {
+                    Navigator.pop(dialogContext, true);
+                  }
+                } on LocalAuthException catch (error) {
+                  updateDialog(() => errorMessage = error.message);
+                } on FileSystemException catch (error) {
+                  updateDialog(
+                    () => errorMessage =
+                        'Impossible d’enregistrer le rôle : ${error.message}',
+                  );
+                }
+              },
+              child: const Text('Enregistrer'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (saved == true && mounted) {
+      setState(() => _accountsFuture = widget.authService.listAccounts());
+    }
+  }
 
   Widget _entityDropdown({
     required String collection,

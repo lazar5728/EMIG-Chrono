@@ -16,6 +16,9 @@ class NotificationsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!firebaseReady) {
+      if (classId != 'm2-oigl') {
+        return const _NotificationList(items: []);
+      }
       return const _NotificationList(
         items: [
           _NotificationItem(

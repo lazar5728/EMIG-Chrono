@@ -106,6 +106,8 @@ class _TimetableScreenState extends State<TimetableScreen> {
   Widget _buildSchedule(List<ScheduledSession> sessions) {
     final visibleSessions = widget.teacherId == null
         ? sessions
+              .where((session) => session.classId == widget.classId)
+              .toList()
         : sessions
               .where((session) => session.teacherId == widget.teacherId)
               .toList();
