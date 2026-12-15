@@ -36,6 +36,16 @@ sont pas importés automatiquement; ils doivent être réinscrits ici.
 La connexion locale est indépendante de Firebase. Les autres intégrations
 Firebase ne sont pas initialisées par ce parcours.
 
+## Icône et écran de lancement
+
+L’image source de l’icône est `assets/images/emig_chrono_icon.jpg`. Pour
+régénérer les icônes Android, iOS, Windows, macOS et Web après un changement,
+exécuter `dart run flutter_launcher_icons`. Les écrans de lancement natifs
+Android et iOS utilisent également cette image. Après génération, reconstruire
+et relancer l’application pour actualiser l’icône déjà installée; sur Windows,
+Flutter peut demander d’activer le Mode développeur pour créer les liens des
+plugins.
+
 ## Ancienne architecture Firebase
 
 Les collections et fonctions décrites ci-dessous restent dans le dépôt comme
