@@ -66,20 +66,32 @@ class ProfileScreen extends StatelessWidget {
         ),
       ),
       const SizedBox(height: 12),
-      _InfoTile(
-        icon: Icons.groups_outlined,
-        title: user.role == AppRole.teacher
-            ? 'Profil enseignant associé'
-            : 'Classe / Promotion',
-        subtitle: user.role == AppRole.teacher
-            ? user.teacherName ?? ''
-            : user.className,
-      ),
-      const _InfoTile(
-        icon: Icons.notifications_active_outlined,
-        title: 'Alertes de classe',
-        subtitle: 'Annulations et changements de salle ou d’horaire',
-      ),
+      if (user.role == AppRole.admin) ...[
+        const _InfoTile(
+          icon: Icons.admin_panel_settings_outlined,
+          title: 'Espace Scolarité',
+          subtitle:
+              'Gestion locale des séances, des référentiels et des comptes.',
+        ),
+      ] else ...[
+        _InfoTile(
+          icon: user.role == AppRole.teacher
+              ? Icons.school_outlined
+              : Icons.groups_outlined,
+          title: user.role == AppRole.teacher
+              ? 'Profil enseignant associé'
+              : 'Classe / Promotion',
+          subtitle: user.role == AppRole.teacher
+              ? user.teacherName ?? 'Aucun profil enseignant associé'
+              : user.className,
+        ),
+        if (user.role == AppRole.delegate || user.role == AppRole.student)
+          const _InfoTile(
+            icon: Icons.notifications_active_outlined,
+            title: 'Alertes de classe',
+            subtitle: 'Annulations et changements de salle ou d’horaire',
+          ),
+      ],
     ],
   );
 }

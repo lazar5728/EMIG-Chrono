@@ -27,13 +27,53 @@ class AttendanceScreen extends StatefulWidget {
 class _AttendanceScreenState extends State<AttendanceScreen> {
   late final Stream<List<ScheduledSession>> _sessionStream;
   final List<AttendanceRecord> _demoAttendance = [];
+  late DateTime _selectedDate;
 
   @override
   void initState() {
     super.initState();
+    _selectedDate = _initialDate();
     _sessionStream = widget.firebaseReady
         ? ScheduleRepository().watchClass(widget.user.classId)
         : const Stream.empty();
+  }
+
+  DateTime _initialDate() {
+    final now = DateTime.now();
+    if (widget.firebaseReady) return DateTime(now.year, now.month, now.day);
+    final sessions =
+        widget.demoSessions
+            .where(
+              (session) =>
+                  session.classId == widget.user.classId && !session.cancelled,
+            )
+            .toList()
+          ..sort((a, b) => a.startAt.compareTo(b.startAt));
+    if (sessions.isEmpty) return DateTime(now.year, now.month, now.day);
+    final today = DateTime(now.year, now.month, now.day);
+    final nextSession = sessions.cast<ScheduledSession?>().firstWhere(
+      (session) => !session!.startAt.isBefore(today),
+      orElse: () => sessions.last,
+    )!;
+    return DateTime(
+      nextSession.startAt.year,
+      nextSession.startAt.month,
+      nextSession.startAt.day,
+    );
+  }
+
+  Future<void> _selectDate() async {
+    final date = await showDatePicker(
+      context: context,
+      initialDate: _selectedDate,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2035, 12, 31),
+    );
+    if (date != null) {
+      setState(() {
+        _selectedDate = DateTime(date.year, date.month, date.day);
+      });
+    }
   }
 
   @override
@@ -107,9 +147,10 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
             .where(
               (session) =>
                   session.classId == widget.user.classId &&
-                  session.startAt.year == 2026 &&
-                  session.startAt.month == 12 &&
-                  session.startAt.day == 9,
+                  !session.cancelled &&
+                  session.startAt.year == _selectedDate.year &&
+                  session.startAt.month == _selectedDate.month &&
+                  session.startAt.day == _selectedDate.day,
             )
             .toList()
           ..sort((a, b) => a.startAt.compareTo(b.startAt));
@@ -155,8 +196,20 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
         ),
         const SizedBox(height: 4),
         Text(
-          'Mercredi 09 décembre · ${widget.user.className}',
+          'Séances du ${_formatFrenchDate(_selectedDate)} · '
+          '${widget.user.className}',
           style: const TextStyle(color: EmigTheme.muted),
+        ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            key: const ValueKey('attendance-date-selector'),
+            onPressed: _selectDate,
+            icon: const Icon(Icons.calendar_today_outlined, size: 18),
+            label: Text(
+              'Choisir une date · ${_formatFrenchDate(_selectedDate)}',
+            ),
+          ),
         ),
         const SizedBox(height: 16),
         if (todaySessions.isEmpty)
@@ -363,6 +416,7 @@ class _AttendanceCardState extends State<_AttendanceCard> {
           const SizedBox(height: 6),
           SegmentedButton<bool>(
             showSelectedIcon: false,
+            emptySelectionAllowed: true,
             segments: const [
               ButtonSegment(
                 value: true,
@@ -545,3 +599,31 @@ class _NoSession extends StatelessWidget {
 String _formatTime(DateTime value) =>
     '${value.hour.toString().padLeft(2, '0')}:'
     '${value.minute.toString().padLeft(2, '0')}';
+
+String _formatFrenchDate(DateTime value) {
+  const weekdays = [
+    'lundi',
+    'mardi',
+    'mercredi',
+    'jeudi',
+    'vendredi',
+    'samedi',
+    'dimanche',
+  ];
+  const months = [
+    'janvier',
+    'février',
+    'mars',
+    'avril',
+    'mai',
+    'juin',
+    'juillet',
+    'août',
+    'septembre',
+    'octobre',
+    'novembre',
+    'décembre',
+  ];
+  return '${weekdays[value.weekday - 1]} '
+      '${value.day.toString().padLeft(2, '0')} ${months[value.month - 1]}';
+}

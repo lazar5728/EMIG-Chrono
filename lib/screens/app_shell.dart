@@ -168,6 +168,7 @@ class _AppShellState extends State<AppShell> {
         demoSessions: _demoSessions,
         firebaseReady: widget.firebaseReady,
       ),
+      ProfileScreen(user: widget.user),
     ],
   };
 
@@ -199,6 +200,7 @@ class _AppShellState extends State<AppShell> {
         AppRole.admin => [
           (label: 'Gestion', icon: Icons.tune),
           (label: 'Emploi', icon: Icons.calendar_month_outlined),
+          (label: 'Profil', icon: Icons.person_outline),
         ],
       };
 

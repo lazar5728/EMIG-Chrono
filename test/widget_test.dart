@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:emig_chrono/data/demo_schedule.dart';
 import 'package:emig_chrono/main.dart';
 import 'package:emig_chrono/models/app_user.dart';
+import 'package:emig_chrono/screens/app_shell.dart';
 import 'package:emig_chrono/screens/attendance_screen.dart';
 import 'package:emig_chrono/screens/timetable_screen.dart';
 import 'package:emig_chrono/services/local_auth_service.dart';
@@ -117,6 +118,87 @@ void main() {
     );
     expect(find.text('M. Oumarou Saley'), findsNothing);
   });
+
+  testWidgets('delegate can point a demo session and open their profile', (
+    tester,
+  ) async {
+    const user = AppUser(
+      id: 'delegate-test',
+      name: 'Délégué Test',
+      email: 'delegate@emig.ne',
+      role: AppRole.delegate,
+      classId: 'm2-oigl',
+      className: 'M2 OIGL',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AppShell(
+          user: user,
+          firebaseReady: false,
+          authService: _TestLocalAuthService(hasAdmin: true),
+          onSignOut: () async {},
+        ),
+      ),
+    );
+    await tester.tap(find.text('Pointage'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Séances du samedi 12 décembre · M2 OIGL'),
+      findsOneWidget,
+    );
+    expect(find.text('Architecture Cloud & Firebase'), findsOneWidget);
+
+    final firstSession = find.byKey(const ValueKey('m2-sat-cloud'));
+    await tester.ensureVisible(firstSession);
+    await tester.tap(
+      find.descendant(of: firstSession, matching: find.text('Présent')),
+    );
+    await tester.pumpAndSettle();
+    final saveButton = find.descendant(
+      of: firstSession,
+      matching: find.text('Valider le pointage (démo)'),
+    );
+    await tester.ensureVisible(saveButton);
+    await tester.tap(saveButton);
+    await tester.pumpAndSettle();
+    expect(find.text('Pointage enregistré.'), findsOneWidget);
+
+    await tester.tap(find.text('Profil'));
+    await tester.pumpAndSettle();
+    expect(find.text('Délégué Test'), findsOneWidget);
+    expect(find.text('Classe / Promotion'), findsOneWidget);
+    expect(find.text('M2 OIGL'), findsWidgets);
+  });
+
+  testWidgets('Scolarité profile shows account data, not Dart test text', (
+    tester,
+  ) async {
+    const user = AppUser(
+      id: 'admin-test',
+      name: 'Scolarité Responsable',
+      email: 'scolarite@emig.ne',
+      role: AppRole.admin,
+      classId: '',
+      className: '',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AppShell(
+          user: user,
+          firebaseReady: false,
+          authService: _TestLocalAuthService(hasAdmin: true),
+          onSignOut: () async {},
+        ),
+      ),
+    );
+    await tester.tap(find.text('Profil'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Scolarité Responsable'), findsOneWidget);
+    expect(find.text('Espace Scolarité'), findsOneWidget);
+    expect(find.textContaining('Dart'), findsNothing);
+  });
 }
 
 class _TestLocalAuthService extends LocalAuthService {
@@ -126,4 +208,7 @@ class _TestLocalAuthService extends LocalAuthService {
 
   @override
   Future<bool> hasAdminAccount() async => hasAdmin;
+
+  @override
+  Future<List<AppUser>> listAccounts() async => const [];
 }
